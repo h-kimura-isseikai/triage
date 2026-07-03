@@ -500,9 +500,10 @@
 */
 const SECTIONS = [
  {
-  id:"med", title:"① 医学的安定性（急性期治療の完了）", kind:"gate",
-  note:"急性期での濃密な治療・観察が必要な状態は地ケア病棟では対応困難。原則すべて「はい」が望ましい。",
+  id:"med", title:"① 医学的安定性・臨床判断（主治医〇）", kind:"gate",
+  note:"主治医がホワイトボードの主治医判断欄に〇を記入していれば、臨床判断済みとして①は充足（下の他項目が「いいえ」でも転棟可）。〇がなければ主治医に確認し、下の各項目で医学的安定性を確認する。",
   items:[
+   {id:"doctor", q:"主治医がホワイトボードの「主治医判断」欄に〇を記入している", gate:true, hint:"〇＝主治医の臨床判断済み。〇があれば下の他項目が「いいえ」でも転棟可。〇がなければ主治医に確認（〇の時点で患者・家族へ説明済み）"},
    {id:"vital", q:"バイタルが安定している（発熱・血圧・呼吸が落ち着いている）", gate:true},
    {id:"tx",    q:"主たる急性期治療（手術・主たる薬物治療等）が完了または方針が確定している", gate:true},
    {id:"drip",  q:"持続点滴・昇圧剤・頻回の緊急処置が不要、または地ケア病棟で対応可能なレベル", gate:true},
@@ -521,10 +522,9 @@ const SECTIONS = [
  },
  {
   id:"inhouse", title:"③ 院内ルール｜必須（木村病院 3F急性期→4F地ケア）", kind:"gate",
-  note:"地ケア会議の承認と主治医の転棟可否「〇」が揃って初めて転棟可。いずれか欠ける場合は転棟不可。",
+  note:"地ケア会議で承認され、再転棟の制限に触れないこと。いずれか欠ける場合は転棟不可。（主治医〇は①医学的安定性で判定）",
   items:[
    {id:"kaigi",  q:"地ケア会議で「×（地ケア不可）」となっていない（〇または□で承認）", gate:true, hint:"×はカードを「地ケア不可」へ移動"},
-   {id:"doctor", q:"主治医がホワイトボードの「主治医判断」欄に〇を記入している", gate:true, hint:"〇があればOK。〇がなければ主治医に確認すること。〇の時点で患者・家族へ説明済み。会議で〇/□でも主治医〇がなければ転棟不可"},
    {id:"readmit",q:"前回の4階（地ケア）退院から3か月以内の再転棟ではない", gate:true, hint:"3か月以内は原則転棟不可。ただし前回入院と異なる病名の場合は転棟可能となることがあるため、医事課に確認すること。"},
   ]
  },
@@ -593,11 +593,27 @@ function evaluate(){
   let gateFail=0, gateUnanswered=0;
   // ゲート評価（必須条件のセクションすべて）
   SECTIONS.filter(s=>s.kind==="gate").forEach(gate=>{
-    gate.items.forEach(it=>{
-      const v=state[it.id];
-      if(v===undefined){gateUnanswered++;}
-      else if(v==="n"){gateFail++; reasons.push({t:"bad",msg:`必須未充足：${shorten(it.q)}`});}
-    });
+    if(gate.id==="med"){
+      // ① 医学的安定性：主治医〇があれば臨床判断済みとして充足（他項目がいいえでも可）
+      const dv=state["doctor"];
+      if(dv==="y"){
+        reasons.push({t:"good",msg:"主治医のホワイトボード〇あり（臨床判断済み・①は充足）"});
+      } else {
+        reasons.push({t:"caut",msg:"主治医のホワイトボード〇なし：主治医に確認（〇があれば①は充足）"});
+        gate.items.forEach(it=>{
+          if(it.id==="doctor") return; // 〇なし/未回答は下の各項目で判定
+          const v=state[it.id];
+          if(v===undefined){gateUnanswered++;}
+          else if(v==="n"){gateFail++; reasons.push({t:"bad",msg:`必須未充足：${shorten(it.q)}`});}
+        });
+      }
+    } else {
+      gate.items.forEach(it=>{
+        const v=state[it.id];
+        if(v===undefined){gateUnanswered++;}
+        else if(v==="n"){gateFail++; reasons.push({t:"bad",msg:`必須未充足：${shorten(it.q)}`});}
+      });
+    }
   });
 
   // スコア評価
@@ -653,7 +669,7 @@ function evaluate(){
 
   // 良好メッセージ
   if(gateFail===0 && gateUnanswered===0){
-    reasons.unshift({t:"good",msg:"必須条件（医学的安定性・地ケア会議・主治医〇）を充足"});
+    reasons.unshift({t:"good",msg:"必須条件（医学的安定性・臨床判断／地ケア会議）を充足"});
   }
   const ul=document.getElementById("reasons");
   ul.innerHTML="";
